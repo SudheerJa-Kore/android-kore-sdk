@@ -3,11 +3,21 @@ package kore.botssdk.utils.markdown;
 
 import org.apache.commons.lang3.math.NumberUtils;
 
+import java.util.regex.Pattern;
+
 import kore.botssdk.utils.Utils;
 
 public class MarkdownUtil {
 
+    /**
+     * Matches **text** on one line. The text must not start or end with a space or a star,
+     * so "***text***", "2 ** 3" and "* item" lines keep the existing behaviour.
+     */
+    private static final Pattern DOUBLE_STAR_BOLD =
+            Pattern.compile("(?<!\\*)\\*\\*(?=[^\\s*])([^\\n]+?)(?<=[^\\s*])\\*\\*(?!\\*)");
+
     public static String processMarkDown(String text) {
+        text = markDownDoubleStarBold(text);
         text = markDownBoldAndItalic(text, MarkdownConstant.STAR,
                 MarkdownConstant.BOLD_HTML_START, MarkdownConstant.BOLD_HTML_END);
         text = markDownBoldAndItalic(text, MarkdownConstant.TILDE,
@@ -22,6 +32,18 @@ public class MarkdownUtil {
         text = markDownEscapeQuote(text);
         text = markDownRemovingParagraph(text);
         return text;
+    }
+
+    /**
+     * Convert **text** (standard markdown bold) to <b>text</b>
+     */
+    private static String markDownDoubleStarBold(String text) {
+        if (text.indexOf("**") == -1) {
+            return text;
+        }
+
+        return DOUBLE_STAR_BOLD.matcher(text).replaceAll(
+                MarkdownConstant.BOLD_HTML_START + "$1" + MarkdownConstant.BOLD_HTML_END);
     }
 
     /**
@@ -360,6 +382,12 @@ public class MarkdownUtil {
                     break;
                 }
 
+                // The delimiter is the last char (e.g. text ends with "**"), so no list item follows.
+                if (indexP1 + 1 >= text.length()) {
+                    exit = true;
+                    break;
+                }
+
                 if (text.charAt(indexP1 + 1) != ' ') {
                     continue;
                 }
@@ -408,6 +436,11 @@ public class MarkdownUtil {
         do {
             index = text.indexOf(MarkdownConstant.HEADING_P);
             if (index == -1) {
+                break;
+            }
+
+            // "#h" at the end of the text has no heading level after it.
+            if (index + 2 >= text.length()) {
                 break;
             }
 
